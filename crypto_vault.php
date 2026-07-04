@@ -7,20 +7,17 @@ $env_key = getenv('APP_SECRET_KEY') ?: 'MedVaultKey123!';
 // Ensure exactly 32 bytes for AES-256
 $secret_key = hash('sha256', $env_key, true); 
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $medical_payload = $_POST['payload'] ?? '';
-
-    /*
-     * VULNERABILITY FIXED: Cryptographic Key Hardcoding & Insecure Cipher (AES-128-ECB)
-     * REASON: Hardcoded keys leak if the source code is compromised. ECB mode lacks an IV,
-     * deterministically leaking structural plaintext patterns.
-     * ATTACK PREVENTED: Offline Ciphertext Inference and Global Key Compromise.
-     * SECURE CODING PRINCIPLE APPLIED: Cryptographic Primitive Agility & Secret Isolation.
-     * WHY EXPLOIT NO LONGER WORKS: We extracted the key to .env (ignored by Git). 
-     * We upgraded to AES-256-GCM (AEAD). The GCM mode uses a dynamic 12-byte IV to ensure 
-     * identical plaintexts produce unique ciphertexts. It also produces a 16-byte Authentication Tag.
-     */
-     
+/*
+ * VULNERABILITY FIXED: Cryptographic Key Hardcoding & Insecure Cipher (AES-128-ECB)
+ * REASON: Hardcoded keys leak if the source code is compromised. ECB mode lacks an IV,
+ * deterministically leaking structural plaintext patterns.
+ * ATTACK PREVENTED: Offline Ciphertext Inference and Global Key Compromise.
+ * SECURE CODING PRINCIPLE APPLIED: Cryptographic Primitive Agility & Secret Isolation.
+ * WHY EXPLOIT NO LONGER WORKS: We extracted the key to .env (ignored by Git). 
+ * We upgraded to AES-256-GCM (AEAD). The GCM mode uses a dynamic 12-byte IV to ensure 
+ * identical plaintexts produce unique ciphertexts. It also produces a 16-byte Authentication Tag.
+ */
+function encrypt_vault_payload($medical_payload, $secret_key) {
     // 1. Generate 12-byte dynamic Initialization Vector (IV)
     $iv = random_bytes(12);
     
@@ -37,8 +34,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     
     // 3. Serialization Sequence: Pack IV (12 bytes) + Tag (16 bytes) + Ciphertext
     // Base64 encoding ensures safe transport across the system pipeline.
-    $serialized_payload = base64_encode($iv . $tag . $ciphertext);
+    return base64_encode($iv . $tag . $ciphertext);
+}
 
+if (isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $medical_payload = $_POST['payload'] ?? '';
+    $serialized_payload = encrypt_vault_payload($medical_payload, $secret_key);
     echo json_encode(["status" => "vaulted", "data" => $serialized_payload]);
 }
 
